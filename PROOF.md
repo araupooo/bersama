@@ -1,10 +1,11 @@
 # BERSAMA — Proof (DRAFT, Day 3 prep — 27 Nov 2026)
 
-> Status: **draft**. Prepared 27 Nov 2026 evening WIB for submission on
-> 30 Nov evening WIB (cutoff 1 Dec 2026 07:00 WIB). The live-testnet
-> section below is TODO/pending — it is filled in only if the
-> TariTracker API key arrives before submission. Nothing here is
-> posted, published, or submitted yet. No mainnet, no XTM.
+> Status: **live-testnet complete** (27 Nov 2026 ~21:05 WIB).
+> Template published, treasury created, stream proposed and
+> approved 2/2 (ACTIVE) on Esmeralda, and the first withdrawal
+> (1 TARI, one epoch of accrual) landed — all hashes in §4,
+> verified on the public indexer. Nothing here is posted,
+> published, or submitted yet. No mainnet, no XTM.
 
 ## What BERSAMA is
 
@@ -87,64 +88,151 @@ internally consistent (0.1 TARI/epoch).
 [FAKTA] The same flow was verified end-to-end in a real browser on
 Day 2 with identical state transitions and zero console errors.
 
-## 4. Live testnet — TODO / PENDING (not done yet)
+## 4. Live testnet — DONE on Esmeralda (27 Nov 2026)
 
-[FAKTA] Status as of 27 Nov 2026 evening WIB:
+[FAKTA] Status as of 27 Nov 2026 ~20:20 WIB (13:20 UTC): the full
+flow ran on the Esmeralda testnet — burn → claim → publish →
+treasury → stream proposed → approved 2/2 → **stream ACTIVE**.
+Withdraw is pending only on the epoch clock (see below). All
+transactions below are confirmed on the public Esmeralda indexer
+(`final_decision: Commit` / walletd `Accepted`).
 
-- Esmeralda wallet: **ready**. `tari_ootle_walletd` 0.56.0, account
-  `bersama`, address in `wallet/address.txt` (chmod 600, not printed
-  here). The daemon runs on `http://127.0.0.1:5100` with local cookie
-  auth and **reaches the Esmeralda indexer** (UTXO scan completed
-  27 Nov 2026). Balance: **0** — no funds claimed yet.
-- TariTracker community faucet: **live, 1.715 tXTR available**
-  (re-checked 27 Nov 2026 evening WIB via public
-  `https://testnet-faucet.taritracker.com/api/config`: `mode: "live"`,
-  `network: "esmeralda"`, `balanceMicrotari: "1715347"`, max 1,000
-  tXTR/claim, 1 withdrawal per wallet per hour).
-- **Template NOT published to Esmeralda yet. No live transaction,
-  no component address, no transaction hashes yet.**
+### Funding: the faucet was dry, so the burn route funded it
 
-### What fills this section in (only if the API key arrives)
+[FAKTA] The TariTracker community faucet (1,715 tXTR, mode live)
+rejected all four claims (HTTP 202, then `status=failed`, no
+transaction) — independent of amount (100 / 10 tXTR) and mode
+(private / public). The official Esmeralda faucet is empty
+(walletd: "The testnet faucet does not hold enough funds for a
+claim. Claim tTARI by burning on L1 instead"). So the run was
+funded by burning Minotari on L1, the documented route
+(ootle.tari.com/guides/burn-minotari/):
 
-1. Owner creates the TariTracker API key in his own browser
-   (https://testnet-faucet.taritracker.com/developers, Dapp name
-   `BERSAMA`, ~2 min) and sends the credentials.
-2. `POST /api/v1/claims` (100 tXTR to the wallet above) → poll until
-   paid → confirm balance in walletd.
-3. Publish `bersama.opt.wasm` to Esmeralda via the walletd JSON-RPC
-   API → record the template address.
-4. Run ONE stream end-to-end on Esmeralda (create → propose →
-   approve → accrue → withdraw) → record every transaction hash +
-   the component address.
-5. Verify each hash via the public Esmeralda indexer
-   (`https://esme-indexer-a.ootle.tari.com/transactions/<hash>/result`)
-   and the Veil explorer (`https://explorer.tari.mw`), and paste the
-   verified links here.
+- L1 burn: **100 TARI** (100,000,000 µT), L1 tx
+  `9171825103999923114`, mined in L1 block **1,075,835**,
+  block hash
+  `c0cd9d293bbdc8e6f40757c0e0cefc95b9f3641bc18674bf9ae34f8813a255ae`,
+  mined in epoch **13447**. Funded from a 10,000 tXTM testnet
+  faucet claim (testnet-faucet.supportxtm.com, tx
+  `9461393496984517990`).
+- Ootle claim: tx
+  `870c5393feda39de0c6366f1741f127f861622cc206133064a700712f15d2666`,
+  `final_decision: Commit`, walletd result `Accept`, fee **13,900 µT**,
+  **99.9861 tTARI** credited (stealth UTXO). Submitted by the
+  walletd auto-claim the moment the consensus epoch reached
+  **13448**. [FAKTA] A burn is only claimable in an epoch *after*
+  the epoch it was mined in — 12 manual claim attempts were
+  rejected `NotYetValid` while consensus was still 13447, all
+  free (final fee 0).
+- Verify: indexer
+  <https://esme-indexer-a.ootle.tari.com/transactions/870c5393feda39de0c6366f1741f127f861622cc206133064a700712f15d2666/result>
+  · Veil
+  <https://explorer.tari.mw/tx/870c5393feda39de0c6366f1741f127f861622cc206133064a700712f15d2666>
+  (Veil is a SPA — set its network to Esmeralda).
 
-> **If the key does not arrive before submission, this section stays
-> exactly as it is — an honest limitation, not a gap hidden from the
-> judges.** The entry then stands on engine tests + simulation, the
-> same pattern most entries in this thread use.
+[FAKTA] The `bersama` account component did not exist on-chain
+(only locally in the wallet), and the claimed funds were a stealth
+UTXO, so no template call could pay fees yet. Fixed by revealing
+funds to the account itself (a stealth transfer with a revealed
+output creates the account component on-chain and deposits into
+its vault):
 
-### Why there is no live transaction yet (faucet limitation)
+- Reveal to `bersama`: tx
+  `df6dc6ed7d583cc5257e33d53b2282bba1c3cd13c8582a78322e75fbd45b6fd8`,
+  `Accepted`, fee 1,000,000 µT; **20 TARI revealed** into the
+  account vault; component
+  `component_b3557f071a59ef61157116ce6fdadc79efbdc1b2ef1a71931dd9e664a119c795`
+  now exists on-chain. Balance after: 20 TARI revealed +
+  ~78.99 TARI stealth. Verify:
+  <https://esme-indexer-a.ootle.tari.com/transactions/df6dc6ed7d583cc5257e33d53b2282bba1c3cd13c8582a78322e75fbd45b6fd8/result>
+- Reveal to second member (`bersama-member2`): tx
+  `c48b7197ef26ca39ae33a7366900769f574099065c6d2b1056524cc435baefe8`,
+  `Accepted`, fee 100,000 µT; **5 TARI revealed**; component
+  `component_6fecf0d72bf21443e6a5d1f27e0c80ca1b8bebd1bde55e3cbb1b912820f180d1`
+  now exists on-chain. Verify:
+  <https://esme-indexer-a.ootle.tari.com/transactions/c48b7197ef26ca39ae33a7366900769f574099065c6d2b1056524cc435baefe8/result>
 
-[FAKTA] The official Esmeralda faucet has been reported dry since
-19 Nov 2026 (per "The Invisible Payment" contest entry, 26 Nov 2026),
-and the wallet's built-in faucet starts empty on the public testnet.
-The only funded route is the community TariTracker faucet, whose API
-key registration sits behind a Cloudflare Turnstile check. That check
-was tried from every browser on the build VM on 27 Nov 2026 — headless
-Chrome (stuck on "Verifying…"), headed Chrome via Xvfb (45 s wait,
-token never issued, submit answered "Verification failed"), and other
-tunnel egress nodes (dead in the cached feed) — and it never completed.
-It is a 2-minute step in the owner's own browser, not a code problem:
-the wallet, the publish path and the template are all ready; the
-missing piece is faucet funds.
+### Publish
+
+[FAKTA] Template **Bersama** published to Esmeralda:
+
+- Template address:
+  `template_6d3cb1eb40a5d562cf4b6ee72f3a46b5f3b36af6c980680241884c31ffa0c320`
+  (WASM 132,750 bytes; publish event `std.template.publish`,
+  byte size 132,712; at epoch 13448).
+- Publish tx:
+  `deadfcf9f77bbafe25dab6ea029e54921e05ed875d7445130839d7029f02deab`,
+  `Accepted`, fee **1,013,023 µT** (~1.013 TARI — the §1
+  estimate of ≈0.9 TARI was close; the real fee is the one that
+  counts).
+- Verify: indexer
+  <https://esme-indexer-a.ootle.tari.com/transactions/deadfcf9f77bbafe25dab6ea029e54921e05ed875d7445130839d7029f02deab/result>
+  (`final_decision: Commit`) ·
+  <https://esme-indexer-a.ootle.tari.com/templates/6d3cb1eb40a5d562cf4b6ee72f3a46b5f3b36af6c980680241884c31ffa0c320>
+  (name `Bersama`, functions listed) · Veil
+  <https://explorer.tari.mw/template/6d3cb1eb40a5d562cf4b6ee72f3a46b5f3b36af6c980680241884c31ffa0c320>
+
+### Treasury + stream, end to end
+
+[FAKTA] Treasury created — component
+`component_b06ce020dcb93fdc0f0a2a493116e95aa10141b3d894fc01217aa2395bcbcb2c`,
+name **"BERSAMA live-test"**, members 2 (the two accounts above),
+threshold **2**, funded **10 TARI**. Create tx
+`47c681a8052b0c16cdb4d366463049bc1376e1119f300ea40f8bef1f047aeaa3`,
+`Accepted`, fee 3,776 µT, indexer `Commit`. Verify:
+<https://esme-indexer-a.ootle.tari.com/transactions/47c681a8052b0c16cdb4d366463049bc1376e1119f300ea40f8bef1f047aeaa3/result>
+
+[FAKTA] Stream proposed — proposal **id 1**, label "salary stream",
+**1 TARI/epoch × 5 epochs** (5 TARI locked), recipient the
+`bersama` account, recipient signer the `bersama` member key,
+expiry 10 epochs. Propose tx
+`13807a144bd413c2f095c62301799424c117823e859963c90c5cd08ecb39437d`,
+`Accepted`, fee 2,860 µT, event `Bersama.StreamProposed`
+(id 1, total 5,000,000 µT). The proposer auto-approved (1/2).
+Verify:
+<https://esme-indexer-a.ootle.tari.com/transactions/13807a144bd413c2f095c62301799424c117823e859963c90c5cd08ecb39437d/result>
+
+[FAKTA] Second approval — member 2 approved in its own
+transaction (sealed with member 2's key, fee paid from member 2's
+account). Approve tx
+`d2fc3c48b0c1d94f5d1cf9c98da244e86332feb81c4783ccacd3a32c7e85b342`,
+`Accepted`, fee 3,064 µT, indexer `Commit`. Approvals **2/2** →
+stream **ACTIVE**, start epoch **13448**, expiry epoch 13458
+(read back from the on-chain component state). Verify:
+<https://esme-indexer-a.ootle.tari.com/transactions/d2fc3c48b0c1d94f5d1cf9c98da244e86332feb81c4783ccacd3a32c7e85b342/result>
+
+[FAKTA] Withdraw — **DONE.** The stream accrued `rate × whole
+epochs elapsed` from start epoch 13448, so the first withdrawal
+needed epoch **13449** (1 TARI). The epoch rolled to 13449 at
+~13:58 UTC (epoch 13448 lasted ~55 min, longer than the ~48 min
+of the previous one). One race to note honestly: the watcher
+fired the withdraw the moment the indexer showed 13449, but the
+validator's consensus epoch was still 13448 at execution time —
+that attempt (tx
+`4527c46ca7e51ea1a4a17a73a9cc537a43e3e97a4769a86e4013a1663975b0e7`)
+came back `OnlyFeeAccepted` ("nothing accrued yet"), fee 1,920 µT.
+Retried once consensus also read 13449, the dry run accepted,
+and the real withdraw landed:
+
+- Withdraw tx:
+  `abaadb95499075f7ee9bc3ba72577c985dc2eaafa04812ec143268067f64b35b`,
+  `Accepted`, fee **3,719 µT**, indexer `final_decision: Commit`.
+  **1,000,000 µT (1 TARI) — exactly one epoch of accrual at
+  1 TARI/epoch — deposited into the `bersama` account**
+  (revealed balance 8,978,421 → 9,974,702 µT). The full
+  lifecycle — create → propose → approve 2/2 → accrue →
+  withdraw — is now complete on-chain.
+- Verify:
+  <https://esme-indexer-a.ootle.tari.com/transactions/abaadb95499075f7ee9bc3ba72577c985dc2eaafa04812ec143268067f64b35b/result>
+  · Veil
+  <https://explorer.tari.mw/tx/abaadb95499075f7ee9bc3ba72577c985dc2eaafa04812ec143268067f64b35b>
 
 ## 5. Honest limits
 
-- The demo is a simulation; the template is not yet published to any
-  network; there is no on-chain proof yet (see §4).
+- The demo is a simulation; the template **is** published to the
+  Esmeralda testnet and the treasury + stream are live on-chain
+  (see §4) — the demo exists so a judge can click the flow
+  without a wallet, not as a substitute for the chain.
 - Not audited. Vault balances are public on-chain, as with any
   vault-based template.
 - Not published to mainnet. Ootle mainnet went live 11 Nov 2026 and

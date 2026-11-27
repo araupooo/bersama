@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BERSAMA — Kas tim yang membayar gaji mengalir (Simulasi)</title>
+<style>
+  :root { --bg:#0f1410; --panel:#182019; --line:#2c3a2d; --txt:#e8f0e6; --mut:#9db39a; --acc:#7bc47f; --warn:#e0a458; --bad:#e06c5a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:18px 20px 8px; max-width:960px; margin:0 auto; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:22px 0 8px; }
+  .sub { color:var(--mut); margin:0 0 6px; }
+  .sim-banner { background:#3a2c10; border:1px solid var(--warn); color:#ffd9a0; border-radius:8px; padding:10px 14px; margin:12px 0; font-size:14px; }
+  .sim-banner b { color:#ffe1b8; }
+  main { max-width:960px; margin:0 auto; padding:0 20px 40px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h3 { margin:0 0 8px; font-size:15px; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:14px; }
+  .row b { font-variant-numeric:tabular-nums; }
+  .mut { color:var(--mut); font-size:13px; }
+  label { display:block; font-size:13px; color:var(--mut); margin:8px 0 3px; }
+  input, select { width:100%; background:#0d120d; border:1px solid var(--line); color:var(--txt); border-radius:6px; padding:8px 10px; font-size:14px; }
+  button { background:var(--acc); color:#0d120d; border:0; border-radius:6px; padding:9px 14px; font-size:14px; font-weight:700; cursor:pointer; margin-top:10px; }
+  button.ghost { background:transparent; color:var(--txt); border:1px solid var(--line); }
+  button:disabled { opacity:.45; cursor:default; }
+  .pill { display:inline-block; font-size:12px; border-radius:99px; padding:2px 9px; border:1px solid var(--line); color:var(--mut); }
+  .pill.active { color:#b9f0bd; border-color:var(--acc); }
+  .pill.done { color:#c9c9c9; }
+  .pill.dead { color:#f0b0a6; border-color:var(--bad); }
+  .err { color:#f0a49a; font-size:13px; margin-top:8px; min-height:18px; }
+  .ok { color:#b9f0bd; font-size:13px; margin-top:8px; min-height:18px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .log { font-size:13px; max-height:220px; overflow:auto; }
+  .log div { padding:3px 0; border-bottom:1px dashed #243024; }
+  .lang { float:right; }
+  .lang button { margin-top:0; padding:5px 10px; font-size:12px; }
+  .bar { height:6px; background:#0d120d; border:1px solid var(--line); border-radius:99px; overflow:hidden; margin-top:6px; }
+  .bar > div { height:100%; background:var(--acc); width:100%; }
+  ol.demo { margin:6px 0 0; padding-left:20px; font-size:14px; }
+  ol.demo li { margin:5px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="lang"><button class="ghost" id="langBtn" onclick="toggleLang()">English</button></div>
+  <h1 data-id="title">BERSAMA — kas tim yang membayar gaji mengalir</h1>
+  <p class="sub" data-id="subtitle">Kas bersama M-of-N tanpa pemilik · gaji mengalir per epoch · di Tari Ootle</p>
+  <div class="sim-banner"><b data-id="sim1">⚠ SIMULASI — bukan on-chain.</b> <span data-id="sim2">Demo ini meniru aturan template Rust satu-satu (termasuk pesan penolakannya), tapi tidak ada wallet, tidak ada jaringan, dan tidak ada TARI sungguhan yang bergerak. Epoch di sini dipercepat (1 epoch = 20 detik) supaya alirannya terlihat; epoch Ootle asli ~20 menit.</span></div>
+</header>
+<main>
+  <div class="grid">
+    <section class="card">
+      <h3 data-id="who">🎭 Bertindak sebagai (penanda tangan)</h3>
+      <select id="signer"></select>
+      <p class="mut" data-id="whoHint">Semua aksi dicek terhadap penanda tangan ini — persis seperti template mengecek <code>CallerContext::transaction_signer_public_key()</code>. Anggota: Ayu, Budi, Citra. Dewi = penerima (bukan anggota). Eko = orang luar.</p>
+      <div class="row"><span data-id="epoch">Epoch saat ini</span><b id="epochNow">100</b></div>
+      <div class="row"><span data-id="epochNext">Epoch berikut (sim, 20 dtk)</span><b id="epochNext">20 dtk</b></div>
+      <div class="bar"><div id="epochBar"></div></div>
+      <button class="ghost" onclick="advanceEpoch()" data-id="advance">⏭ Maju 1 epoch</button>
+      <h3 style="margin-top:16px" data-id="wallets">💰 Saldo dompet (sim)</h3>
+      <div id="walletRows"></div>
+      <p class="mut" data-id="walletsHint">Saldo pura-pura tiap orang (1.000 TARI awal). Penarikan menambah saldo penerima — cek Dewi setelah Tarik.</p>
+    </section>
+
+    <section class="card" id="treasuryCard">
+      <h3 data-id="treasury">🏦 Kas tim</h3>
+      <div id="noTreasury">
+        <p class="mut" data-id="noTreasuryTxt">Belum ada kas. Buat kas dulu: 3 anggota, ambang 2-dari-3, dana awal 10 TARI.</p>
+        <label data-id="fundLbl">Dana awal (TARI)</label>
+        <input id="fundAmt" type="number" value="10" min="1" step="1">
+        <button onclick="createTreasury()" data-id="createBtn">Buat kas (2-dari-3)</button>
+        <div class="err" id="createErr"></div>
+      </div>
+      <div id="hasTreasury" style="display:none">
+        <div class="row"><span data-id="treasuryName">Nama</span><b data-id="treasuryTeam">Tim Bersama</b></div>
+        <div class="row"><span data-id="bal">Saldo vault</span><b id="vaultBal">—</b></div>
+        <div class="row"><span data-id="free">Saldo bebas</span><b id="freeBal">—</b></div>
+        <div class="row"><span data-id="locked">Terkunci (proposal)</span><b id="lockedBal">—</b></div>
+        <div class="row"><span data-id="members">Anggota / ambang</span><b>Ayu, Budi, Citra · 2-dari-3</b></div>
+        <div class="row"><span data-id="paid">Total terbayar</span><b id="paidTot">—</b></div>
+        <label data-id="topupLbl">Tambah dana (TARI, siapa saja boleh)</label>
+        <input id="topupAmt" type="number" value="1" min="0.000001" step="0.5">
+        <button class="ghost" onclick="fund()" data-id="topupBtn">Tambah dana</button>
+        <div class="err" id="fundErr"></div>
+      </div>
+    </section>
+  </div>
+
+  <h2 data-id="propose">📝 Ajukan proposal</h2>
+  <div class="grid">
+    <section class="card">
+      <h3 data-id="stream">Aliran gaji (stream)</h3>
+      <label data-id="recvLbl">Penerima</label>
+      <select id="streamRecv"></select>
+      <label data-id="rateLbl">Tarif (TARI / epoch)</label>
+      <input id="streamRate" type="number" value="0.1" min="0.000001" step="0.05">
+      <label data-id="durLbl">Durasi (epoch)</label>
+      <input id="streamDur" type="number" value="10" min="1" step="1">
+      <label data-id="expLbl">Batas persetujuan (epoch dari sekarang)</label>
+      <input id="streamExp" type="number" value="50" min="1" step="1">
+      <label data-id="labelLbl">Label</label>
+      <input id="streamLabel" type="text" value="gaji Nov">
+      <button onclick="proposeStream()" data-id="proposeStreamBtn">Ajukan stream</button>
+      <div class="err" id="streamErr"></div><div class="ok" id="streamOk"></div>
+    </section>
+    <section class="card">
+      <h3 data-id="payout">Bayar sekali (payout)</h3>
+      <label data-id="recvLbl2">Penerima</label>
+      <select id="payoutRecv"></select>
+      <label data-id="amtLbl">Jumlah (TARI)</label>
+      <input id="payoutAmt" type="number" value="0.5" min="0.000001" step="0.1">
+      <label data-id="expLbl2">Batas persetujuan (epoch dari sekarang)</label>
+      <input id="payoutExp" type="number" value="50" min="1" step="1">
+      <label data-id="labelLbl2">Label</label>
+      <input id="payoutLabel" type="text" value="beli domain">
+      <button onclick="proposePayout()" data-id="proposePayoutBtn">Ajukan payout</button>
+      <div class="err" id="payoutErr"></div><div class="ok" id="payoutOk"></div>
+    </section>
+  </div>
+
+  <h2 data-id="props">📋 Proposal &amp; aliran</h2>
+  <section class="card">
+    <div id="propEmpty" class="mut" data-id="propEmpty">Belum ada proposal. Ajukan stream atau payout di atas.</div>
+    <table id="propTable" style="display:none">
+      <thead><tr><th>ID</th><th data-id="thType">Jenis</th><th data-id="thLabel">Label</th><th data-id="thRecv">Penerima</th><th data-id="thAmt">Jumlah</th><th data-id="thStatus">Status</th><th data-id="thAppr">Setuju</th><th data-id="thAccr">Terakru</th><th data-id="thAct">Aksi</th></tr></thead>
+      <tbody id="propBody"></tbody>
+    </table>
+    <div class="err" id="actErr"></div><div class="ok" id="actOk"></div>
+  </section>
+
+  <h2 data-id="events">📜 Jejak peristiwa (event)</h2>
+  <section class="card"><div class="log" id="log"></div></section>
+
+  <h2 data-id="demoTitle">🎬 Naskah demo (1–2 menit)</h2>
+  <section class="card"><ol class="demo" id="demoList"></ol></section>
+
+  <p class="mut" style="margin-top:18px" data-id="foot">Aturan yang ditiru: dana proposal dikunci saat diajukan · pengusul otomatis setuju · ambang 2-dari-3 mengaktifkan · penarikan hanya oleh penerima (dicek dari penanda tangan) · tidak pernah melebihi akrual · payout dieksekusi siapa saja (penerima sudah tetap) · batal butuh ambang (kecuali pengusul membatalkan usulannya sendiri) · proposal kedaluwarsa bisa di-expire siapa saja. Pesan penolakan sama dengan assert template Rust.</p>
+</main>
+<script>
+"use strict";
+// ---- Sim state: mirrors template/src/lib.rs one-to-one --------------------
+const U = 1_000_000; // micro-Tari per TARI
+const MEMBERS = ["ayu", "budi", "citra"];
+const NAMES = {
+  id: { ayu: "Ayu (anggota)", budi: "Budi (anggota)", citra: "Citra (anggota)", dewi: "Dewi (penerima)", eko: "Eko (orang luar)" },
+  en: { ayu: "Ayu (member)", budi: "Budi (member)", citra: "Citra (member)", dewi: "Dewi (recipient)", eko: "Eko (outsider)" }
+};
+const N = () => NAMES[lang];
+const BAL = { ayu: 1_000 * U, budi: 1_000 * U, citra: 1_000 * U, dewi: 1_000 * U, eko: 1_000 * U }; // pretend wallet balances (µT)
+let T = null;          // treasury state
+let epoch = 100;       // simulated current epoch
+let signer = "ayu";
+let nextId = 1;
+let lang = "id";
+let cd = 20;           // seconds to next simulated epoch
+function updateCountdown() {
+  document.getElementById("epochNext").textContent = lang === "id" ? `${cd} dtk` : `${cd}s`;
+  document.getElementById("epochBar").style.width = `${(cd / 20) * 100}%`;
+}
+
+const STR = {
+  id: {
+    title: "BERSAMA — kas tim yang membayar gaji mengalir",
+    subtitle: "Kas bersama M-of-N tanpa pemilik · gaji mengalir per epoch · di Tari Ootle",
+    sim1: "⚠ SIMULASI — bukan on-chain.",
+    sim2: "Demo ini meniru aturan template Rust satu-satu (termasuk pesan penolakannya), tapi tidak ada wallet, tidak ada jaringan, dan tidak ada TARI sungguhan yang bergerak. Epoch di sini dipercepat (1 epoch = 20 detik) supaya alirannya terlihat; epoch Ootle asli ~20 menit.",
+    who: "🎭 Bertindak sebagai (penanda tangan)",
+    whoHint: "Semua aksi dicek terhadap penanda tangan ini — persis seperti template mengecek CallerContext::transaction_signer_public_key(). Anggota: Ayu, Budi, Citra. Dewi = penerima (bukan anggota). Eko = orang luar.",
+    epoch: "Epoch saat ini", epochNext: "Epoch berikut (sim, 20 dtk)", advance: "⏭ Maju 1 epoch",
+    wallets: "💰 Saldo dompet (sim)",
+    walletsHint: "Saldo pura-pura tiap orang (1.000 TARI awal). Penarikan menambah saldo penerima — cek Dewi setelah Tarik.",
+    treasury: "🏦 Kas tim", noTreasuryTxt: "Belum ada kas. Buat kas dulu: 3 anggota, ambang 2-dari-3, dana awal 10 TARI.",
+    fundLbl: "Dana awal (TARI)", createBtn: "Buat kas (2-dari-3)",
+    treasuryName: "Nama", treasuryTeam: "Tim Bersama",
+    bal: "Saldo vault", free: "Saldo bebas", locked: "Terkunci (proposal)", members: "Anggota / ambang", paid: "Total terbayar",
+    topupLbl: "Tambah dana (TARI, siapa saja boleh)", topupBtn: "Tambah dana",
+    propose: "📝 Ajukan proposal", stream: "Aliran gaji (stream)", recvLbl: "Penerima", rateLbl: "Tarif (TARI / epoch)",
+    durLbl: "Durasi (epoch)", expLbl: "Batas persetujuan (epoch dari sekarang)", labelLbl: "Label", proposeStreamBtn: "Ajukan stream",
+    payout: "Bayar sekali (payout)", recvLbl2: "Penerima", amtLbl: "Jumlah (TARI)", expLbl2: "Batas persetujuan (epoch dari sekarang)",
+    labelLbl2: "Label", proposePayoutBtn: "Ajukan payout",
+    props: "📋 Proposal & aliran", propEmpty: "Belum ada proposal. Ajukan stream atau payout di atas.",
+    thType: "Jenis", thLabel: "Label", thRecv: "Penerima", thAmt: "Jumlah", thStatus: "Status", thAppr: "Setuju", thAccr: "Terakru", thAct: "Aksi",
+    events: "📜 Jejak peristiwa (event)",
+    demoTitle: "🎬 Naskah demo (1–2 menit)",
+    foot: "Aturan yang ditiru: dana proposal dikunci saat diajukan · pengusul otomatis setuju · ambang 2-dari-3 mengaktifkan · penarikan hanya oleh penerima (dicek dari penanda tangan) · tidak pernah melebihi akrual · payout dieksekusi siapa saja (penerima sudah tetap) · batal butuh ambang (kecuali pengusul membatalkan usulannya sendiri) · proposal kedaluwarsa bisa di-expire siapa saja. Pesan penolakan sama dengan assert template Rust."
+  },
+  en: {
+    title: "BERSAMA — a shared treasury that streams pay",
+    subtitle: "Ownerless M-of-N shared treasury · pay streams per epoch · on Tari Ootle",
+    sim1: "⚠ SIMULATION — not on-chain.",
+    sim2: "This demo mirrors the Rust template rules one-to-one (including the rejection messages), but there is no wallet, no network, and no real TARI moves. Epochs here are accelerated (1 epoch = 20 seconds) so the flow is visible; a real Ootle epoch is ~20 minutes.",
+    who: "🎭 Act as (transaction signer)",
+    whoHint: "Every action is checked against this signer — exactly like the template checks CallerContext::transaction_signer_public_key(). Members: Ayu, Budi, Citra. Dewi = recipient (not a member). Eko = outsider.",
+    epoch: "Current epoch", epochNext: "Next epoch (sim, 20s)", advance: "⏭ Advance 1 epoch",
+    wallets: "💰 Wallet balances (sim)",
+    walletsHint: "Each person's pretend balance (1,000 TARI to start). Withdrawals add to the recipient's balance — check Dewi after Withdraw.",
+    treasury: "🏦 Team treasury", noTreasuryTxt: "No treasury yet. Create one first: 3 members, 2-of-3 threshold, 10 TARI initial funding.",
+    fundLbl: "Initial funding (TARI)", createBtn: "Create treasury (2-of-3)",
+    treasuryName: "Name", treasuryTeam: "Team Bersama",
+    bal: "Vault balance", free: "Free balance", locked: "Locked (proposals)", members: "Members / threshold", paid: "Total paid",
+    topupLbl: "Top up (TARI, anyone may)", topupBtn: "Top up",
+    propose: "📝 Propose", stream: "Pay stream", recvLbl: "Recipient", rateLbl: "Rate (TARI / epoch)",
+    durLbl: "Duration (epochs)", expLbl: "Approval deadline (epochs from now)", labelLbl: "Label", proposeStreamBtn: "Propose stream",
+    payout: "One-time payout", recvLbl2: "Recipient", amtLbl: "Amount (TARI)", expLbl2: "Approval deadline (epochs from now)",
+    labelLbl2: "Label", proposePayoutBtn: "Propose payout",
+    props: "📋 Proposals & streams", propEmpty: "No proposals yet. Propose a stream or payout above.",
+    thType: "Kind", thLabel: "Label", thRecv: "Recipient", thAmt: "Amount", thStatus: "Status", thAppr: "Approvals", thAccr: "Accrued", thAct: "Actions",
+    events: "📜 Event trail",
+    demoTitle: "🎬 Demo script (1–2 min)",
+    foot: "Rules mirrored: proposal funds lock at proposal time · proposer auto-approves · 2-of-3 threshold activates · withdrawal only by the recipient (signer-checked) · never above accrual · payouts executable by anyone (recipient is fixed) · cancel needs threshold (except the proposer cancelling their own pending proposal) · expired proposals can be expired by anyone. Rejection messages match the Rust template asserts."
+  }
+};
+const DEMO = {
+  id: [
+    "Klik Buat kas — kas 2-dari-3 terisi 10 TARI.",
+    "Ajukan stream: 0,1 TARI/epoch × 10 epoch ke Dewi — dana 1 TARI langsung terkunci (saldo bebas 10 → 9).",
+    "Ganti penanda tangan ke Budi, klik Setuju — stream AKTIF (2/2).",
+    "Tunggu 60 detik (3 epoch sim) atau klik Maju 1 epoch 3× — Terakru jadi 0,3 TARI.",
+    "Coba Tarik sebagai Budi dulu — ditolak: hanya penerima yang boleh menarik.",
+    "Ganti penanda tangan ke Dewi, klik Tarik — 0,3 TARI masuk ke dompet Dewi (cek Saldo dompet).",
+    "Ajukan payout 0,5 TARI “beli domain”, setujui sebagai Budi, lalu Execute.",
+    "Klik English di kanan atas — seluruh UI ikut berubah bahasa."
+  ],
+  en: [
+    "Click Create treasury — the 2-of-3 treasury is funded with 10 TARI.",
+    "Propose a stream: 0.1 TARI/epoch × 10 epochs to Dewi — 1 TARI locks immediately (free balance 10 → 9).",
+    "Switch the signer to Budi, click Approve — the stream goes ACTIVE (2/2).",
+    "Wait 60 seconds (3 sim epochs) or click Advance 1 epoch 3× — Accrued becomes 0.3 TARI.",
+    "Try Withdraw as Budi first — rejected: only the recipient may withdraw.",
+    "Switch the signer to Dewi, click Withdraw — 0.3 TARI lands in Dewi's wallet (check Wallet balances).",
+    "Propose a 0.5 TARI payout “buy domain”, approve as Budi, then Execute.",
+    "Click English at the top right — the whole UI switches language."
+  ]
+};
+// Dynamic messages (log lines + ok messages), localised. Rejection messages stay
+// English on purpose: they mirror the Rust template asserts verbatim.
+const MSG = {
+  id: {
+    simStart: "Simulasi dimulai pada epoch 100. Buat kas dulu, lalu ajukan stream/payout.",
+    actingAs: "Bertindak sebagai {0}.",
+    treasuryCreated: "Treasury dibuat: 2-dari-3 (Ayu, Budi, Citra), dana awal {0} — event: Funded",
+    funded: "Tambah dana {0} oleh {1} — event: Funded",
+    streamProposed: "Stream #{0} diajukan: {1}/epoch × {2} epoch → {3} — event: StreamProposed",
+    payoutProposed: "Payout #{0} diajukan: {1} → {2} — event: PayoutProposed",
+    streamActivated: "Stream #{0} AKTIF (ambang 2 tercapai), mulai epoch {1} — event: StreamActivated",
+    payoutApproved: "Payout #{0} DISETUJUI (ambang 2 tercapai), siap dieksekusi — event: PayoutApproved",
+    approved: "#{0} disetujui {1} ({2}/2) — event: Approved",
+    withdrawn: "#{0} ditarik {1} oleh {2} — event: Withdrawn",
+    streamCompleted: "Stream #{0} SELESAI — event: StreamCompleted",
+    payoutExecuted: "Payout #{0} dieksekusi: {1} → {2} — event: PayoutExecuted",
+    cancelled: "#{0} DIBATALKAN, {1} kembali ke kas — event: Cancelled",
+    cancelVoted: "#{0} suara batal {1} ({2}/2) — event: CancelVoted",
+    expired: "#{0} KEDALUWARSA, {1} kembali ke kas — event: Expired",
+    epochAdvanced: "Epoch maju ke {0}.",
+    proposeStreamOk: "Stream #{0} diajukan (pengusul otomatis setuju, 1/2). Dana {1} dikunci.",
+    proposePayoutOk: "Payout #{0} diajukan (pengusul otomatis setuju, 1/2). Dana {1} dikunci.",
+    withdrawOk: "Ditarik {0} ke {1}.",
+    executeOk: "Payout #{0} dieksekusi ({1})."
+  },
+  en: {
+    simStart: "Simulation started at epoch 100. Create a treasury first, then propose a stream/payout.",
+    actingAs: "Acting as {0}.",
+    treasuryCreated: "Treasury created: 2-of-3 (Ayu, Budi, Citra), initial funding {0} — event: Funded",
+    funded: "Topped up {0} by {1} — event: Funded",
+    streamProposed: "Stream #{0} proposed: {1}/epoch × {2} epochs → {3} — event: StreamProposed",
+    payoutProposed: "Payout #{0} proposed: {1} → {2} — event: PayoutProposed",
+    streamActivated: "Stream #{0} ACTIVE (threshold 2 reached), starts epoch {1} — event: StreamActivated",
+    payoutApproved: "Payout #{0} APPROVED (threshold 2 reached), ready to execute — event: PayoutApproved",
+    approved: "#{0} approved by {1} ({2}/2) — event: Approved",
+    withdrawn: "#{0} withdrawn {1} by {2} — event: Withdrawn",
+    streamCompleted: "Stream #{0} COMPLETED — event: StreamCompleted",
+    payoutExecuted: "Payout #{0} executed: {1} → {2} — event: PayoutExecuted",
+    cancelled: "#{0} CANCELLED, {1} returned to treasury — event: Cancelled",
+    cancelVoted: "#{0} cancel vote by {1} ({2}/2) — event: CancelVoted",
+    expired: "#{0} EXPIRED, {1} returned to treasury — event: Expired",
+    epochAdvanced: "Epoch advanced to {0}.",
+    proposeStreamOk: "Stream #{0} proposed (proposer auto-approves, 1/2). {1} locked.",
+    proposePayoutOk: "Payout #{0} proposed (proposer auto-approves, 1/2). {1} locked.",
+    withdrawOk: "Withdrew {0} to {1}.",
+    executeOk: "Payout #{0} executed ({1})."
+  }
+};
+function m(key, ...args) { let s = MSG[lang][key]; args.forEach((a, i) => { s = s.replace("{" + i + "}", a); }); return s; }
+const STATUS = { 1: ["Pending", "Pending"], 2: ["Aktif", "Active"], 3: ["Selesai", "Completed"], 4: ["Dibatalkan", "Cancelled"], 5: ["Kedaluwarsa", "Expired"] };
+const KIND = { 1: ["Stream", "Stream"], 2: ["Payout", "Payout"] };
+
+function fmt(u) { return (u / U).toLocaleString(lang === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 6 }) + " TARI"; }
+function err(id, msg) { const e = document.getElementById(id); if (e) e.textContent = msg || ""; }
+function ok(id, msg) { const e = document.getElementById(id); if (e) e.textContent = msg || ""; }
+function log(msg) {
+  const d = document.createElement("div");
+  d.textContent = `epoch ${epoch} — ${msg}`;
+  const box = document.getElementById("log");
+  box.prepend(d);
+}
+function isMember(w) { return T && MEMBERS.includes(w); }
+function freeBal() { return T ? T.vault - T.locked : 0; }
+function accrued(p) {
+  if (p.kind !== 1 || p.status !== 2) return 0;
+  const elapsed = Math.max(0, epoch - p.start);
+  const epochs = Math.min(elapsed, p.duration);
+  return Math.max(0, p.rate * epochs - p.withdrawn);
+}
+function remainingLocked(p) { return p.kind === 1 ? p.total - p.withdrawn : p.total; }
+
+function createTreasury() {
+  const amt = Math.round(parseFloat(document.getElementById("fundAmt").value || "0") * U);
+  if (!(amt > 0)) { err("createErr", "funding must be more than zero"); return; }
+  if (BAL[signer] < amt) { err("createErr", "saldo simulasi penanda tangan tidak cukup"); return; }
+  BAL[signer] -= amt;
+  T = { vault: amt, locked: 0, proposals: [], funded: amt, paid: 0 };
+  document.getElementById("noTreasury").style.display = "none";
+  document.getElementById("hasTreasury").style.display = "block";
+  log(m("treasuryCreated", fmt(amt)));
+  render();
+}
+function fund() {
+  const amt = Math.round(parseFloat(document.getElementById("topupAmt").value || "0") * U);
+  if (!(amt > 0)) { err("fundErr", "funding must be more than zero"); return; }
+  if (BAL[signer] < amt) { err("fundErr", "saldo simulasi penanda tangan tidak cukup"); return; }
+  BAL[signer] -= amt; T.vault += amt; T.funded += amt;
+  err("fundErr", ""); log(m("funded", fmt(amt), N()[signer]));
+  render();
+}
+function proposeStream() {
+  if (!T) { err("streamErr", "buat kas dulu"); return; }
+  if (!isMember(signer)) { err("streamErr", "only members can propose"); return; }
+  const recv = document.getElementById("streamRecv").value;
+  const rate = Math.round(parseFloat(document.getElementById("streamRate").value || "0") * U);
+  const dur = parseInt(document.getElementById("streamDur").value || "0", 10);
+  const exp = parseInt(document.getElementById("streamExp").value || "0", 10);
+  const label = document.getElementById("streamLabel").value.trim();
+  if (!(rate > 0)) { err("streamErr", "rate must be more than zero"); return; }
+  if (dur < 1) { err("streamErr", "duration must be at least 1 epoch"); return; }
+  if (!label || label.length > 140) { err("streamErr", "label must be 1 to 140 bytes"); return; }
+  if (exp < 1) { err("streamErr", "expiry must be at least 1 epoch"); return; }
+  const total = rate * dur;
+  if (total > freeBal()) { err("streamErr", "treasury cannot cover this stream"); return; }
+  const p = { id: nextId++, kind: 1, proposer: signer, recipient: recv, rate, duration: dur, total, label,
+    approvals: [signer], cancelVotes: [], status: 1, start: 0, withdrawn: 0, expiry: epoch + exp };
+  T.locked += total; T.proposals.push(p);
+  err("streamErr", ""); ok("streamOk", m("proposeStreamOk", p.id, fmt(total)));
+  log(m("streamProposed", p.id, fmt(rate), dur, N()[recv]));
+  activateIfReady(p);
+  render();
+}
+function proposePayout() {
+  if (!T) { err("payoutErr", "buat kas dulu"); return; }
+  if (!isMember(signer)) { err("payoutErr", "only members can propose"); return; }
+  const recv = document.getElementById("payoutRecv").value;
+  const amt = Math.round(parseFloat(document.getElementById("payoutAmt").value || "0") * U);
+  const exp = parseInt(document.getElementById("payoutExp").value || "0", 10);
+  const label = document.getElementById("payoutLabel").value.trim();
+  if (!(amt > 0)) { err("payoutErr", "amount must be more than zero"); return; }
+  if (!label || label.length > 140) { err("payoutErr", "label must be 1 to 140 bytes"); return; }
+  if (exp < 1) { err("payoutErr", "expiry must be at least 1 epoch"); return; }
+  if (amt > freeBal()) { err("payoutErr", "treasury cannot cover this payout"); return; }
+  const p = { id: nextId++, kind: 2, proposer: signer, recipient: recv, rate: 0, duration: 0, total: amt, label,
+    approvals: [signer], cancelVotes: [], status: 1, start: 0, withdrawn: 0, expiry: epoch + exp };
+  T.locked += amt; T.proposals.push(p);
+  err("payoutErr", ""); ok("payoutOk", m("proposePayoutOk", p.id, fmt(amt)));
+  log(m("payoutProposed", p.id, fmt(amt), N()[recv]));
+  activateIfReady(p);
+  render();
+}
+function activateIfReady(p) {
+  if (p.status === 1 && p.approvals.length >= 2) {
+    p.status = 2;
+    if (p.kind === 1) { p.start = epoch; log(m("streamActivated", p.id, epoch)); }
+    else log(m("payoutApproved", p.id));
+  }
+}
+function act(id, fn) { err("actErr", ""); ok("actOk", ""); const p = T.proposals.find(x => x.id === id); if (p) fn(p); render(); }
+function doApprove(id) { act(id, p => {
+  if (!isMember(signer)) { err("actErr", "only members can approve"); return; }
+  if (p.status !== 1) { err("actErr", "proposal is not pending"); return; }
+  if (epoch > p.expiry) { err("actErr", "proposal has expired"); return; }
+  if (p.approvals.includes(signer)) { err("actErr", "already approved"); return; }
+  p.approvals.push(signer);
+  log(m("approved", p.id, N()[signer], p.approvals.length));
+  activateIfReady(p);
+});}
+function doWithdraw(id) { act(id, p => {
+  if (p.kind !== 1) { err("actErr", "only streams can be withdrawn"); return; }
+  if (p.status !== 2) { err("actErr", "stream is not active"); return; }
+  if (signer !== p.recipient) { err("actErr", "only the stream recipient can withdraw"); return; }
+  const due = accrued(p);
+  if (!(due > 0)) { err("actErr", "nothing accrued yet"); return; }
+  T.vault -= due; T.locked -= due; T.paid += due; p.withdrawn += due; BAL[p.recipient] += due;
+  log(m("withdrawn", p.id, fmt(due), N()[p.recipient]));
+  if (epoch >= p.start + p.duration) { p.status = 3; log(m("streamCompleted", p.id)); }
+  ok("actOk", m("withdrawOk", fmt(due), N()[p.recipient]));
+});}
+function doExecute(id) { act(id, p => {
+  if (p.kind !== 2) { err("actErr", "only payouts can be executed"); return; }
+  if (p.status !== 2) { err("actErr", "payout is not approved yet"); return; }
+  T.vault -= p.total; T.locked -= p.total; T.paid += p.total; BAL[p.recipient] += p.total; p.status = 3;
+  log(m("payoutExecuted", p.id, fmt(p.total), N()[p.recipient]));
+  ok("actOk", m("executeOk", p.id, fmt(p.total)));
+});}
+function doCancel(id) { act(id, p => {
+  if (!isMember(signer)) { err("actErr", "only members can cancel"); return; }
+  if (p.status !== 1 && p.status !== 2) { err("actErr", "proposal is closed"); return; }
+  let effective = false;
+  if (p.status === 1 && p.proposer === signer) effective = true;
+  else {
+    if (p.cancelVotes.includes(signer)) { err("actErr", "already voted to cancel"); return; }
+    p.cancelVotes.push(signer);
+    effective = p.cancelVotes.length >= 2;
+  }
+  if (effective) {
+    const rel = remainingLocked(p); T.locked -= rel; p.status = 4;
+    log(m("cancelled", p.id, fmt(rel)));
+  } else log(m("cancelVoted", p.id, N()[signer], p.cancelVotes.length));
+});}
+function doExpire(id) { act(id, p => {
+  if (p.status !== 1) { err("actErr", "proposal is not pending"); return; }
+  if (!(epoch > p.expiry)) { err("actErr", "proposal has not expired yet"); return; }
+  const rel = remainingLocked(p); T.locked -= rel; p.status = 5;
+  log(m("expired", p.id, fmt(rel)));
+});}
+function advanceEpoch() {
+  epoch += 1;
+  document.getElementById("epochNow").textContent = epoch;
+  log(m("epochAdvanced", epoch));
+  render();
+}
+function render() {
+  document.getElementById("epochNow").textContent = epoch;
+  const wr = document.getElementById("walletRows");
+  wr.innerHTML = "";
+  for (const k of ["ayu", "budi", "citra", "dewi", "eko"]) {
+    const d = document.createElement("div");
+    d.className = "row";
+    d.innerHTML = `<span>${N()[k]}</span><b>${fmt(BAL[k])}</b>`;
+    wr.appendChild(d);
+  }
+  if (!T) return;
+  document.getElementById("vaultBal").textContent = fmt(T.vault);
+  document.getElementById("freeBal").textContent = fmt(freeBal());
+  document.getElementById("lockedBal").textContent = fmt(T.locked);
+  document.getElementById("paidTot").textContent = fmt(T.paid);
+  const body = document.getElementById("propBody");
+  document.getElementById("propEmpty").style.display = T.proposals.length ? "none" : "block";
+  document.getElementById("propTable").style.display = T.proposals.length ? "table" : "none";
+  body.innerHTML = "";
+  for (const p of T.proposals) {
+    const tr = document.createElement("tr");
+    const pill = p.status === 2 ? "active" : (p.status === 3 ? "done" : (p.status === 4 || p.status === 5 ? "dead" : ""));
+    const acc = p.kind === 1 ? fmt(accrued(p)) : "—";
+    const amt = p.kind === 1 ? `${fmt(p.rate)}/epoch × ${p.duration} = ${fmt(p.total)}` : fmt(p.total);
+    tr.innerHTML = `<td>#${p.id}</td><td>${KIND[p.kind][lang === "id" ? 0 : 1]}</td><td>${p.label}</td><td>${N()[p.recipient]}</td><td>${amt}</td>` +
+      `<td><span class="pill ${pill}">${STATUS[p.status][lang === "id" ? 0 : 1]}</span><br><span class="mut">exp epoch ${p.expiry}${p.kind === 1 && p.start ? `<br>${lang === "id" ? "mulai" : "started"} ${p.start}` : ""}<br>${lang === "id" ? "ditarik" : "withdrawn"} ${fmt(p.withdrawn)}</span></td>` +
+      `<td>${p.approvals.length}/2</td><td>${acc}</td><td></td>`;
+    const td = tr.lastChild;
+    const mk = (txt, fn, dis) => { const b = document.createElement("button"); b.className = "ghost"; b.style.cssText = "margin:2px 2px 2px 0;padding:5px 9px;font-size:12px"; b.textContent = txt; b.disabled = !!dis; b.onclick = () => fn(p.id); td.appendChild(b); };
+    mk(lang === "id" ? "Setuju" : "Approve", doApprove, p.status !== 1);
+    if (p.kind === 1) mk(lang === "id" ? "Tarik" : "Withdraw", doWithdraw, p.status !== 2);
+    if (p.kind === 2) mk("Execute", doExecute, p.status !== 2);
+    mk(lang === "id" ? "Batal" : "Cancel", doCancel, !(p.status === 1 || p.status === 2));
+    mk(lang === "id" ? "Expire" : "Expire", doExpire, p.status !== 1);
+    body.appendChild(tr);
+  }
+}
+function renderDemo() {
+  const ol = document.getElementById("demoList");
+  ol.innerHTML = "";
+  for (const s of DEMO[lang]) { const li = document.createElement("li"); li.textContent = s; ol.appendChild(li); }
+}
+function fillSelect(sel, keys, keep) {
+  sel.innerHTML = "";
+  for (const k of keys) { const o = document.createElement("option"); o.value = k; o.textContent = N()[k]; sel.appendChild(o); }
+  if (keep) sel.value = keep;
+}
+function toggleLang() {
+  lang = lang === "id" ? "en" : "id";
+  document.documentElement.lang = lang;
+  document.getElementById("langBtn").textContent = lang === "id" ? "English" : "Bahasa Indonesia";
+  for (const [key, val] of Object.entries(STR[lang])) {
+    document.querySelectorAll(`[data-id="${key}"]`).forEach(el => { el.textContent = val; });
+  }
+  fillSelect(document.getElementById("signer"), Object.keys(NAMES[lang]), signer);
+  fillSelect(document.getElementById("streamRecv"), ["dewi", "ayu", "budi", "citra", "eko"], document.getElementById("streamRecv").value);
+  fillSelect(document.getElementById("payoutRecv"), ["dewi", "ayu", "budi", "citra", "eko"], document.getElementById("payoutRecv").value);
+  renderDemo();
+  updateCountdown();
+  render();
+}
+function init() {
+  const sel = document.getElementById("signer");
+  fillSelect(sel, Object.keys(NAMES[lang]), signer);
+  sel.onchange = () => { signer = sel.value; log(m("actingAs", N()[signer])); };
+  fillSelect(document.getElementById("streamRecv"), ["dewi", "ayu", "budi", "citra", "eko"], "dewi");
+  fillSelect(document.getElementById("payoutRecv"), ["dewi", "ayu", "budi", "citra", "eko"], "dewi");
+  renderDemo();
+  log(m("simStart"));
+  render();
+  updateCountdown();
+  setInterval(() => {
+    cd -= 1;
+    if (cd <= 0) { cd = 20; advanceEpoch(); }
+    updateCountdown();
+  }, 1000);
+}
+init();
+</script>
+</body>
+</html>

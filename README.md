@@ -1,15 +1,15 @@
 # BERSAMA — Shared treasury that streams pay on Tari Ootle
 
-> **Status (Day 2, 27 Nov 2026 evening WIB):** template + engine tests green (17/17);
+> **Status (27 Nov 2026 ~21:05 WIB):** template + engine tests green (17/17);
 > web demo is a **simulation** — verified end-to-end in a real browser
 > (create → propose → approve → accrue → withdraw → payout → execute),
 > Indonesian + English complete — no wallet, no network, no real TARI moves.
-> Esmeralda wallet exists (address below) and the wallet daemon is running
-> and reaching the Esmeralda indexer. **No live testnet transaction yet:**
-> the TariTracker faucet API key is blocked by its Turnstile check in every
-> browser on this VM — the owner must create the key in his own browser
-> (2-minute step, see "Live-network status"). Not published to Esmeralda or
-> mainnet yet. Not audited.
+> **Live on Esmeralda testnet, full lifecycle complete:** template published
+> (`template_6d3cb1eb40a5d562cf4b6ee72f3a46b5f3b36af6c980680241884c31ffa0c320`),
+> treasury created (10 TARI, 2-of-2), stream "salary stream" proposed and
+> approved 2/2 (ACTIVE), first withdrawal landed (1 TARI, one epoch of
+> accrual). Funded by an L1 burn (100 TARI) after both faucets proved dry.
+> Full hashes in `PROOF.md` §4. Not published to mainnet. Not audited.
 
 **BERSAMA** is a shared treasury (M-of-N, ownerless) where pay streams flow
 per epoch. A team locks TARI in one vault; members propose streams (pay per
